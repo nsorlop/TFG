@@ -1,0 +1,55 @@
+% =====================================================================
+%  TRABAJO FIN DE GRADO — ETSINF / UPV
+%
+%  Arquitectura e implementación de un sistema web escalable
+%  basado en Inteligencia Artificial Generativa multimodal:
+%  Integración de orquestación asíncrona, patrón RAG y despliegue
+%  Serverless de alta disponibilidad.
+%
+%  Autor : Néstor Soriano López
+%  Tutor : Moisés Pastor Gadea
+%  Grado : Ingeniería Informática (156)
+%  Curso : 2025-2026
+%
+%  Estructura conforme a la plantilla oficial de la
+%  Escola Tècnica Superior d'Enginyeria Informàtica (UPV).
+%
+%  Compilación (Overleaf: pdfLaTeX + Biber, recompile from scratch
+%  la primera vez):
+%    pdflatex main && biber main && pdflatex main && pdflatex main
+% =====================================================================
+
+\documentclass[12pt, a4paper, oneside, openany]{book}
+
+\input{preambulo}
+
+\addbibresource{bib/referencias.bib}
+
+\begin{document}
+
+% --- Material preliminar -------------------------------------------
+\frontmatter
+\input{portada}
+
+\input{capitulos/00-resumen}      % Resum + Abstract + paraules clau
+\tableofcontents
+\listoffigures
+\listoftables
+
+% --- Cos principal -------------------------------------------------
+\mainmatter
+
+\input{capitulos/01-introduccion}
+\input{capitulos/02-estado-del-arte}
+\input{capitulos/03-experimentacion}
+\input{capitulos/04-conclusiones}
+
+% --- Bibliografia --------------------------------------------------
+\printbibliography[heading=bibintoc, title={Bibliografia}]
+
+% --- Annexos -------------------------------------------------------
+\appendix
+\input{anexos/ods}
+
+\backmatter
+\end{document}

@@ -1,0 +1,104 @@
+\chapter{Conclusións i treballs futurs}\label{cap:conclusiones}
+
+% =====================================================================
+%  Estat de redaccio: SCAFFOLDING (no redactat)
+% =====================================================================
+
+\section{Consecucio dels objectius}\label{sec:consecucio-objectius}
+
+% Revisio sistematica dels objectius definits a la
+% secció~\ref{sec:objectivos}. Per a cada OEi indicar:
+%  - Grau de consecucio (assolit / parcial / no assolit).
+%  - Evidencia (secció de la memòria, resultat experimental).
+
+\begin{table}[h]
+  \centering
+  \caption{Resum de consecucio d'objectius (placeholder).}
+  \label{tab:consecucio-obj}
+  \begin{tabular}{@{}clcl@{}}
+    \toprule
+    \textbf{ID} & \textbf{Objectiu} & \textbf{Estat} & \textbf{Evidencia} \\
+    \midrule
+    OE1 & Pipeline RAG sobre corpus dual    & --- & \S\ref{sec:corpus} \\
+    OE2 & Enginyeria de \emph{prompts}      & --- & \S\ref{sec:entrenament-avaluació} \\
+    OE3 & Integració multimodal             & --- & \S\ref{sec:eines-models} \\
+    OE4 & Ingestio multimodal de documents  & --- & \S\ref{sec:eines-models} \\
+    OE5 & Desplegament \emph{serverless}    & --- & \S\ref{sec:entorn} \\
+    OE6 & Avaluació empirica                & --- & \S\ref{sec:resultats} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent\textit{[Pendent de redactar la revisio detallada de cada OE.]}
+
+\section{Problemes trobats}\label{sec:problemes}
+
+% Reflexio sobre les dificultats tècniques i de gestio:
+%  - Bugs critics resolts (Base64 + marked.js, enrutament /img,
+%    PIL en producció).
+%  - Limitacions de quota i cost en Vertex AI.
+%  - Corba d'aprenentatge de Cloud Run i Secret Manager.
+%  - Al·lucinacions residuals del LLM en preguntes fora de
+%    distribució del corpus.
+
+\noindent\textit{[Pendent de redactar.]}
+
+\section{Treballs futurs}\label{sec:trabajos-futuros}
+
+% Aquesta secció inclou la linia ja dissenyada d'autenticacio amb
+% Firebase Auth + Firestore, juntament amb les altres linies de
+% millora detectades al llarg de la memòria.
+
+\begin{enumerate}
+  \item \textbf{Autenticacio d'usuaris i persistencia per perfil.}
+        Integració amb Firebase Authentication~\cite{firebase_auth}
+        com a servei gestionat d'identitat, juntament amb
+        Firestore com a magatzem documental per a perfils i
+        històric conversacional, com a habilitador del cas d'us
+        complet d'eina interna identificada. Aquesta linia queda
+        dissenyada al llarg de la memòria pero la seua
+        implementació s'aplaca a una iteració posterior.
+
+  \item Avaluació automàtica de respostes amb \emph{frameworks}
+        especialitzats (RAGAS, TruLens) per a la deteccio
+        sistematica d'al·lucinacions.
+
+  \item Observabilitat amb OpenTelemetry i \emph{tracing}
+        distribuit sobre la cadena \emph{frontend} -- FastAPI --
+        Vertex AI.
+
+  \item Proves automatitzades i \emph{pipeline} CI/CD
+        (GitHub Actions $\rightarrow$ Cloud Build $\rightarrow$
+        Cloud Run).
+
+  \item \emph{Caching} semàntic de respostes per a reduir el
+        cost d'inferència en preguntes recurrents.
+
+  \item Incorporacio d'un \emph{benchmark} de domini biomedic
+        (MedQA o MedMCQA) a la bateria d'avaluació, per a obtenir
+        una metrica directament comparable amb la literatura.
+
+  \item Internacionalitzacio de la interficie (angles, frances,
+        portugues).
+
+  \item Consideracions etiques i legals: alineament amb RGPD i
+        l'AI Act europeu, mitigacio de biaixos, advertencies
+        d'us no clínic.
+\end{enumerate}
+
+\section{Relacio amb el Grau}\label{sec:relacio-grau}
+
+% Secció obligatoria a la plantilla UPV. Vincular el treball amb
+% les assignatures i competencies del Grau en Enginyeria
+% Informatica (codi 156). Estructura suggerida:
+%   - Competencies específiques (CE) exercitades.
+%   - Assignatures la base de les quals s'ha aplicat:
+%       * Enginyeria del Software / Analisi i disseny.
+%       * Bases de Dades / Sistemes d'Informacio.
+%       * Sistemes Distribuits / Cloud computing.
+%       * Aprenentatge Automàtic / Sistemes Intel{\textperiodcentered}ligents.
+%       * Tecnologies Web / Interficies d'Usuari.
+%   - Competencies transversals (CT) UPV exercitades (1, 5, 11...).
+%   - Aportacio del treball a la formacio integral.
+
+\noindent\textit{[Pendent de redactar.]}

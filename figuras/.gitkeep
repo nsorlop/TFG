@@ -1,0 +1,2 @@
+# Col·loca el fitxer logo.png en aquesta carpeta abans de compilar.
+# La portada el referencia com \includegraphics[width=0.35\textwidth]{logo}.

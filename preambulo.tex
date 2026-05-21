@@ -1,0 +1,139 @@
+% =====================================================================
+%  preambulo.tex — paquets, estils i comandes personalitzades
+% =====================================================================
+
+% --- Codificació i idioma ------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+% Babel: el valencia s'activa com a variant de catala (no hi ha paquet
+% babel-valencian separat). A Overleaf el paquet `catalan` esta
+% instal{\textperiodcentered}lat per defecte. L'opció `provide=*` permet fallback robust
+% si la distribució TeX local no l'inclou (cas raro).
+\usepackage[provide=*,main=catalan,catalan]{babel}
+\usepackage{csquotes}
+
+% --- Tipografia i format -------------------------------------------
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=3cm,right=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{parskip}
+
+% --- Gràfics, taules, llistes --------------------------------------
+\usepackage{graphicx}
+\graphicspath{{figuras/}}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{float}
+
+% --- Matemàtiques --------------------------------------------------
+\usepackage{amsmath, amssymb, mathtools}
+
+% --- Color i enllaços ----------------------------------------------
+\usepackage{xcolor}
+\definecolor{codebg}{RGB}{248,248,248}
+\definecolor{codekey}{RGB}{0,103,124}
+\definecolor{codestr}{RGB}{163,21,21}
+\definecolor{codecom}{RGB}{106,153,85}
+\definecolor{linkcolor}{RGB}{0,82,155}
+
+\usepackage[
+  colorlinks=true,
+  linkcolor=linkcolor,
+  citecolor=linkcolor,
+  urlcolor=linkcolor,
+  pdftitle={TFG Tutor-unis},
+  pdfauthor={Nestor Soriano Lopez}
+]{hyperref}
+
+% --- Codi font ------------------------------------------------------
+\usepackage{listings}
+
+\lstdefinestyle{base}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{codekey}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecom}\itshape,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{gray!40},
+  breaklines=true,
+  breakatwhitespace=true,
+  showstringspaces=false,
+  tabsize=2,
+  captionpos=b,
+  xleftmargin=12pt,
+  framexleftmargin=8pt,
+}
+
+\lstdefinelanguage{JavaScript}{
+  keywords={break,case,catch,const,continue,debugger,default,delete,do,else,
+           finally,for,function,if,in,instanceof,let,new,return,switch,this,
+           throw,try,typeof,var,void,while,with,async,await,of,yield,export,
+           import,from,class,extends,super,static,null,true,false,undefined},
+  ndkeywords={document,window,console,fetch,Promise,JSON,Math,Array,Object,
+              String,Number,Boolean,Date},
+  sensitive=true,
+  comment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  string=[b]',
+  morestring=[b]",
+  morestring=[b]`,
+}
+
+\lstset{style=base}
+
+\lstdefinestyle{python}{style=base, language=Python}
+\lstdefinestyle{js}{style=base, language=JavaScript}
+\lstdefinestyle{docker}{style=base, language=bash}
+\lstdefinestyle{bash}{style=base, language=bash}
+
+% --- Diagrames amb TikZ --------------------------------------------
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, calc, backgrounds}
+
+% --- Capçaleres i peus ---------------------------------------------
+\usepackage{fancyhdr}
+\setlength{\headheight}{16pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\leftmark}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% --- Bibliografia (BibLaTeX + Biber) -------------------------------
+\usepackage[
+  backend=biber,
+  style=ieee,
+  sorting=none,
+  hyperref=true,
+  url=true,
+  doi=true,
+  isbn=false
+]{biblatex}
+
+% --- Comandes personalitzades --------------------------------------
+\newcommand{\codeinline}[1]{\texttt{\small #1}}
+\newcommand{\nombreapp}{\textit{Tutor-unis}}
+\newcommand{\nombredespliegue}{\texttt{unibot-medicarama}}
+
+% --- Caixes per a destacar -----------------------------------------
+\usepackage[most]{tcolorbox}
+
+\newtcolorbox{decision}[1][]{
+  colback=blue!4, colframe=blue!50!black, fonttitle=\bfseries,
+  title=Decisió de disseny, #1
+}
+
+\newtcolorbox{requisito}[1][]{
+  colback=gray!8, colframe=gray!60!black, fonttitle=\bfseries,
+  title=Requisit, #1
+}

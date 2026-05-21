@@ -1,0 +1,283 @@
+\chapter{Introducció}\label{cap:introduccion}
+
+% =====================================================================
+%  Estat de redaccio:
+%   - 1.1 Motivació: REDACTADA
+%   - 1.2 Objectius: REDACTADA
+%   - 1.3 Planificació: scaffolding (pendent)
+%   - 1.4 Estructura de la memòria: scaffolding (pendent)
+% =====================================================================
+
+\section{Motivació}\label{sec:motivacio}
+
+La irrupcio dels models de llenguatge de gran tamany, hereus de
+l'arquitectura \emph{Transformer}~\cite{vaswani2017attention}, ha
+modificat de manera apreciable l'escenari de les aplicacions
+intel·ligents en domini vertical. La combinacio d'aquests models
+amb el patro de Recuperació Augmentada per Generació
+(RAG)~\cite{lewis2020rag} obri la porta a sistemes que conserven
+la fluidesa conversacional dels models fundacionals pero sustenten
+les seues respostes en un corpus documental concret, mitigant en
+bona part el fenomen de l'al·lucinacio i aportant traçabilitat.
+Aquesta convergencia, juntament amb la disponibilitat de
+plataformes \emph{cloud} que ofereixen els models com a servei,
+ha posat a l'abast del desenvolupador problemes que fins fa pocs
+anys requerien equips d'investigacio especialitzats~\cite{bommasani2021foundation}.
+
+Un dels ambits on aquesta convergencia troba un encaix natural es
+la formacio en ciencies de la salut. El material formatiu en
+aquesta area es, per disseny, generalista: un mateix curs ha de
+servir per a un col·lectiu d'alumnat ampli, amb bagatges i ritmes
+heterogenis. Aquesta uniformitat del material xoca amb la
+diversitat real de necessitats: hi ha qui requereix aprofundir en
+nocions que no acaba d'assimilar, hi ha qui necessita un repas
+concis abans d'una avaluació, i hi ha qui voldria visualitzar
+esquemes anatomics o procedimentals que el material estàtic no
+proporciona amb el nivell d'aillament desitjat. La tutoritzacio
+docent, valuosa pero necessariament limitada en horari i
+escalabilitat, no cobreix aquestes necessitats individualitzades
+de forma asíncrona.
+
+Les eines generalistes basades en IA generativa que actualment
+poden trobar-se al mercat ---assistents conversacionals d'us comu o
+productes orientats a l'educacio no especialitzada--- no resolen
+satisfactoriament el problema. Operen sobre el coneixement
+preentrenat del model, sense ancoratge al material del curs
+concret que l'alumnat esta seguint, la qual cosa erosiona la
+fiabilitat en un domini on l'exactitud te conseqüències pràctiques.
+Tampoc aborden de forma nativa la dimensio visual, essencial en
+disciplines com l'anatomia o la farmacologia, i no permeten al
+docent governar el corpus sobre el qual respon el sistema.
+A aquestes limitacions cal afegir-ne una de naturalesa
+\emph{organitzativa}: les eines obertes al públic general no
+ofereixen un canal d'acces identificat per als seus usuaris, fet
+que impossibilita el seguiment del progres pedagogic individual,
+la personalització real de l'experiència en funció del curs en
+que esta matriculat cadascu i la traçabilitat institucional de
+l'us del servei. En un context formatiu on l'alumnat esta
+matriculat en programes concrets amb objectius docents
+delimitats, aquesta absencia d'identificació no es un detall
+menor, sino una mancanca estructural.
+
+Aquest TFG sorgeix en el context professional de \emph{Medicarama},
+una plataforma dedicada a la formacio en ciencies de la salut a
+traves de cursos, masters i programes orientats a Formacio
+Professional i Grau. Aquests itineraris formatius tenen una
+particularitat operativa rellevant: els certificats obtinguts
+puntuen en les borses d'ocupacio pública del sector sanitari, la
+qual cosa converteix l'aprofitament real del material en un
+interes tangible per a l'alumnat, mes enlla de la mera superacio
+del curs. En aquest escenari es va detectar el problema descrit
+---l'asimetria entre material uniforme i necessitats heterogenies---
+i es va proposar abordar-lo mitjançant un assistent conversacional
+basat en IA generativa amb suport documental.
+
+El plantejament inicial del projecte era de naturalesa
+\emph{comercial}: oferir la plataforma a universitats i centres de
+formacio externs, amb un patro multitenant on cada institucio
+disposaria d'una instancia de RAG personalitzada amb el seu propi
+corpus. Una validació interna posterior va recomanar no seguir
+aquesta via per dos motius convergents. D'una banda, la pràctica
+habitual de les institucions universitaries respecte a la cessió
+de material docent es restrictiva, i la viabilitat d'obtenir
+corpus institucionals en regim contractual es valora com a baixa.
+D'altra banda, l'operació d'un \emph{data store} dedicat per
+institucio introdueix una complexitat de governanca, manteniment
+i actualitzacio que excedia l'abast assumible. En conseqüència,
+es va reorientar el projecte cap a un cas d'us mes controlat:
+una plataforma interna pensada per a l'alumnat propi de
+\emph{Medicarama}, alimentada amb corpus propi de l'empresa, sense
+les incerteses contractuals i operatives del model multitenant.
+
+Aquesta reorientació, lluny de restar valor tècnic al treball, en
+delimita amb mes precisio l'abast i en facilita una avaluació
+rigorosa. El sistema implementat continua sent representatiu del
+patro que aborda ---assistent conversacional multimodal sobre
+domini vertical, amb \emph{grounding} documental i desplegament
+\emph{serverless}--- i ofereix un banc de proves real per a
+explorar les decisions d'enginyeria que vertebren aquest TFG:
+disseny del \emph{pipeline} RAG sobre Vertex AI Search, enginyeria
+de \emph{prompts} per a un comportament tutoritzat responsable,
+integració multimodal de generació textual i visual, i avaluació
+empirica del conjunt. La condicio d'eina interna, a mes, habilita
+una capa addicional d'identificació de l'alumnat que obri el cami
+cap a funcionalitats de personalització i seguiment pedagogic
+individual; aquesta capa queda dissenyada i justificada al llarg
+de la memòria pero la seua implementació excedeix l'abast del
+present lliurament i es planteja com a linia immediata de
+treball futur (\S\ref{sec:trabajos-futuros}).
+
+% MEJORA: quan es redacte l'Estat de l'art (cap. 2), enllacar
+% explícitament amb aquesta motivacio assenyalant quines eines
+% comercials s'aproximen a cadascuna de les limitacions ací
+% identificades, per a reforcar el posicionament de Tutor-unis.
+
+\section{Objectius}\label{sec:objectivos}
+
+El present \emph{Trabajo Fin de Grado} s'emmarca dins del disseny
+i la construcció d'aplicacions d'Intel·ligència Artificial
+generativa orientades a un domini vertical específic, en aquest
+cas la formacio en ciencies de la salut. El cas d'us primari del
+sistema es el suport pedagogic asíncron a l'alumnat propi de
+\emph{Medicarama} ---cursos, masters i programes de FP i Grau de
+l'ambit sanitari---, amb una funcionalitat complementaria de
+suport metodologic al \emph{Trabajo Fin de Grado} per a l'alumnat
+que, en paral·lel als estudis a \emph{Medicarama}, encara tinga
+aquesta obligacio academica pendent en el seu grau universitari
+d'origen. L'objectiu d'aquest treball no es contribuir amb un nou
+model de llenguatge ni amb una arquitectura neuronal propia, sino
+aplicar models fundacionals preentrenats mitjançant tècniques
+d'enginyeria de \emph{prompts}, recuperacio augmentada per
+generació (RAG) i avaluació empirica, i articular-los en una
+solució accessible des de la web. Per tal d'evitar ambiguitats en
+la fase d'avaluació, cada objectiu específic es formula amb un
+indicador verificable que es revisara a la
+secció~\ref{sec:consecucio-objectius}.
+
+\subsection*{Objectiu general}
+
+Dissenyar, implementar, desplegar i avaluar empiricament
+\nombreapp{}, una plataforma conversacional basada en IA
+generativa multimodal pensada com a futur producte intern de
+\emph{Medicarama} per al suport pedagogic de l'alumnat propi, que
+els assistisca en la resolució de dubtes sobre el material
+formatiu sanitari i en la generació sota demanda d'esquemes
+visuals, i que incorpore addicionalment una funcionalitat
+complementaria de suport metodologic al \emph{Trabajo Fin de
+Grado} per a l'alumnat amb aquesta obligacio pendent en el seu
+grau universitari, tot garantint traçabilitat documental,
+latència acotada i operació en regim \emph{serverless} d'alta
+disponibilitat.
+
+\subsection*{Objectius específics}
+
+\begin{enumerate}[label=\textbf{OE\arabic*.}, leftmargin=*, itemsep=0.4em]
+
+  \item \textbf{Disseny i implementació d'un \emph{pipeline} RAG
+        sobre corpus dual amb jerarquia funcional.}
+        Construir un mecanisme de \emph{Retrieval-Augmented
+        Generation} basat en Vertex AI Search amb dos magatzems
+        de dades especialitzats. El magatzem \emph{principal}
+        indexa el material formatiu sanitari de \emph{Medicarama}
+        i dona servei al cas d'us primari: el suport pedagogic
+        a l'alumnat propi. El magatzem \emph{complementari}
+        indexa documentació metodologica sobre el \emph{Trabajo
+        Fin de Grado} i s'activa nomes quan la intenció de la
+        consulta aixi ho requereix, atenent l'alumnat que, en
+        paral·lel a la formacio a \emph{Medicarama}, te aquesta
+        obligacio pendent en el seu grau universitari. Ambdos
+        magatzems s'integren com a eines de \emph{grounding}
+        natiu del model generador, que decideix dinamicament
+        quina activar en funció de la pregunta.
+        \emph{Indicador:} en respostes basades en el corpus
+        principal, el sistema cita la font (titol i pàgina) en
+        almenys el 80\,\% dels casos; la cobertura del corpus
+        complementari es valorara qualitativament en la fase
+        d'avaluació.
+
+  \item \textbf{Enginyeria de \emph{prompts} i politiques
+        d'inferència.}
+        Definir la instruccio de sistema, els filtres de
+        seguretat i els parametres de generació (temperatura,
+        \emph{top-p}, longitud maxima) que induixen un
+        comportament de tutor responsable: respostes
+        fonamentades, refus d'indicacions clíniques
+        prescriptives i tractament adequat de continguts
+        sensibles. \emph{Indicador:} ratio de respostes amb
+        adherencia a la instruccio de sistema superior al
+        90\,\% sobre una bateria de proves dissenyada \emph{ad
+        hoc}.
+
+  \item \textbf{Integració multimodal de generació textual i
+        visual.}
+        Orquestrar de forma asíncrona dos models fundacionals
+        complementaris servits a traves de Vertex AI: el model
+        de llenguatge \texttt{gemini-2.5-flash} per al dialeg i
+        el RAG, i el model de difusio
+        \texttt{imagen-3.0-generate-001} per a la generació
+        d'esquemes medics sota demanda, amb un mecanisme
+        d'enrutament condicional al \emph{backend}.
+        \emph{Indicador:} l'enrutament classifica correctament
+        text/imatge per al 100\,\% de les peticions amb el
+        prefix \codeinline{/img} sense reintents.
+
+  \item \textbf{Ingestio multimodal de documents per l'usuari.}
+        Permetre que l'alumnat aporte arxius (PDF clínics,
+        imatges diagnostiques) com a context addicional perque
+        el model raone sobre material academic propi,
+        complementant aixi el corpus indexat.
+        \emph{Indicador:} processament correcte de fitxers
+        d'almenys 10 MB i 30 pàgines sense degradacio de la
+        sessió.
+
+  \item \textbf{Desplegament \emph{serverless} d'alta
+        disponibilitat.}
+        Contenedoritzar el servei i desplegar-lo sobre Google
+        Cloud Run com a habilitador no funcional de la
+        plataforma, amb gestio de secrets a traves de Google
+        Secret Manager i escalat horitzontal automàtic delegat
+        a la plataforma. \emph{Indicador:} la infraestructura
+        admet pics de carrega simultania sense intervencio
+        manual, amb factura proporcional a l'us real
+        (\emph{scale-to-zero}).
+
+  \item \textbf{Avaluació empirica del sistema.}
+        Definir una bateria de metriques ---latència p50/p95,
+        \emph{groundedness} i precisio de citacio, cost
+        unitari per consulta i valoracio qualitativa de les
+        respostes--- i aplicar-la a un conjunt de proves
+        representatiu del cas d'us, contrastant els resultats
+        amb les expectatives de partida.
+        \emph{Indicador:} obtencio de mesures quantitatives
+        reproduibles per a cadascuna de les quatre dimensions
+        anteriors.
+
+\end{enumerate}
+
+Els objectius queden alineats amb el titol del treball i amb la
+jerarquia funcional del cas d'us: els OE1-OE2 vertebren el
+\emph{patro RAG} amb el corpus formatiu de \emph{Medicarama} com
+a fonament principal i el corpus de TFG com a complement;
+l'OE3 cobreix la \emph{integració multimodal}; els OE4-OE5,
+l'\emph{arquitectura asíncrona i el desplegament serverless};
+i l'OE6, la \emph{validació empirica}. Aquesta alineacio guiara
+tant l'organitzacio del capítol~\ref{cap:experimentacion} com la
+revisio final de consecucio a~\ref{sec:consecucio-objectius}.
+
+% MEJORA: quan es tanque l'avaluació empirica (OE6), revisar els
+% indicadors numerics per a substituir les cotes tentatives (80%,
+% 90%, 100%) pels llindars realment assolits.
+
+\section{Planificació}\label{sec:planificacio}
+
+% PENDENT DE REDACTAR — placeholder amb taula d'exemple.
+
+\begin{table}[h]
+  \centering
+  \caption{Fases del projecte i dedicacio estimada (placeholder).}
+  \label{tab:planificacio}
+  \begin{tabular}{@{}lcr@{}}
+    \toprule
+    \textbf{Fase} & \textbf{Duracio} & \textbf{Hores} \\
+    \midrule
+    Analisi i estat de l'art       & 3 setmanes & 40  \\
+    Disseny de l'arquitectura      & 2 setmanes & 30  \\
+    Implementació del \emph{backend}        & 4 setmanes & 80  \\
+    Implementació del \emph{frontend}       & 2 setmanes & 40  \\
+    Integració RAG                 & 3 setmanes & 50  \\
+    Proves i validació             & 2 setmanes & 30  \\
+    Redaccio de la memòria         & 4 setmanes & 60  \\
+    \midrule
+    \textbf{Total}                 &            & \textbf{330} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Estructura de la memòria}\label{sec:estructura}
+
+% PENDENT DE REDACTAR — un paràgraf breu per capítol.
+
+\noindent\textit{[Pendent. Resum breu (un paràgraf) de cada
+capítol: Estat de l'art (cap. 2), Experimentació i implementació
+(cap. 3), Conclusións i treballs futurs (cap. 4), bibliografia i
+annex ODS.]}

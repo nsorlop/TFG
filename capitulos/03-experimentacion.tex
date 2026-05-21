@@ -1,0 +1,979 @@
+\chapter{Experimentació i implementació}\label{cap:experimentacion}
+
+% =====================================================================
+%  Estat de redaccio:
+%   - 3.1 Introducció: REDACTADA
+%   - 3.2 Entorn experimental i de treball: REDACTADA
+%       (placeholder a HW/SW de desenvolupament local)
+%   - 3.3 Eines i models: REDACTADA
+%       (placeholder al diagrama d'arquitectura TikZ)
+%   - 3.4 Corpus: scaffolding
+%   - 3.5 Metriques: scaffolding
+%   - 3.6 Entrenament i avaluació: scaffolding
+%   - 3.7 Resultats: scaffolding
+%
+%  NOTA CRITICA: aquest TFG no entrena models. La secció 3.6
+%  s'ha de reinterpretar com a disseny de prompts + indexacio
+%  RAG, com s'explicara al comencament de 3.6.
+% =====================================================================
+
+\section{Introducció}\label{sec:exp-intro}
+
+Aquest capítol documenta el proces d'enginyeria que ha portat
+l'assistent \nombreapp{}, desplegat amb el nom de servei
+\nombredespliegue{}, des de la definició arquitectònica fins a
+l'operació en producció. La narracio segueix l'esquema recomanat
+per la plantilla de la Escola Tècnica Superior d'Enginyeria
+Informatica: primer es presenta l'entorn material i lògic de
+treball (secció~\ref{sec:entorn}), despres les eines i models
+fundacionals seleccionats (secció~\ref{sec:eines-models}), tot
+seguit el corpus documental que alimenta el subsistema de
+recuperacio (secció~\ref{sec:corpus}), les metriques amb que
+s'avalua el sistema (secció~\ref{sec:metriques}), els equivalents
+funcionals al concepte clàssic d'\emph{entrenament} ---en aquest
+treball, disseny de \emph{prompts} i indexacio RAG--- juntament
+amb la fase d'avaluació empirica (secció~\ref{sec:entrenament-avaluació}),
+i finalment els resultats obtinguts (secció~\ref{sec:resultats}).
+
+\begin{decision}[title=DD-01: Arquitectura \emph{serverless} sobre Cloud Run]
+S'adopta Google Cloud Run com a plataforma d'execució del
+\emph{backend}, en lloc d'una maquina virtual gestionada o d'un
+\emph{cluster} de Kubernetes. La decisió respon a tres factors
+concurrents: (i)~el model de facturacio per us real
+(\emph{scale-to-zero}) es coherent amb un patro d'acces
+intermitent propi d'una eina educativa; (ii)~l'escalat horitzontal
+automàtic delega la concurrència a la plataforma, simplificant el
+codi del servei; i (iii)~la coubicacio geografica amb els
+\emph{endpoints} de Vertex AI (regio \codeinline{us-central1})
+minimitza la latència de xarxa entre el \emph{backend} i els
+models d'inferència, factor critic donada la mida dels
+\emph{payloads} multimodals.
+\end{decision}
+
+\begin{decision}[title=DD-02: \emph{Grounding} natiu de Vertex AI Search en lloc de RAG manual]
+S'utilitza el mecanisme de \emph{grounding} integrat de Vertex
+AI~\cite{vertexai_search}, exposat a traves de
+\texttt{Tool.from\_retrieval()} amb fonts
+\texttt{VertexAISearch}, en lloc d'implementar un \emph{pipeline}
+RAG clàssic format per \emph{chunking}, generació
+d'\emph{embeddings}, emmagatzematge vectorial propi i recuperacio
+per similaritat cosinus. Aquesta decisió desplaca la
+responsabilitat operativa de mantenir indexs vectorials cap a una
+capa gestionada, redueix la superfície de codi a mantenir i,
+alhora, permet al model accedir al corpus amb la mateixa
+interficie amb que opera amb la resta d'eines. La contrapartida
+---menor control sobre parametres com la mida del fragment o
+l'algorisme de \emph{retrieval}--- s'accepta explícitament en
+aquesta fase del projecte, tot quedant identificada com a linia
+de millora.
+\end{decision}
+
+\begin{decision}[title=DD-03: Dos magatzems documentals especialitzats]
+En lloc d'unificar tota la documentació en un únic \emph{data
+store}, s'indexen dos corpus separats: un per al \emph{temari
+sanitari} i un altre per a la \emph{documentació metodologica de
+TFG}. El model accedeix a tots dos com a eines independents, la
+qual cosa permet a la instruccio de sistema dirigir cada tipus de
+consulta cap a la font apropiada i evita contaminacio entre
+dominis (una pregunta sobre redaccio academica no recupera
+fragments clínics i a l'inverves).
+\end{decision}
+
+% MEJORA: quan es complete l'avaluació empirica del capítol 3,
+% verificar si la decisió DD-02 (grounding natiu) limita la
+% capacitat de mesurar metriques RAG-específiques com recall@k.
+% Si fora aixi, valorar la introducció d'una capa RAG manual
+% paral·lela per a tasques de benchmarking.
+
+\section{Entorn experimental i de treball}\label{sec:entorn}
+
+L'entorn de treball del projecte s'articula en dues capes
+clarament diferenciades: un \emph{entorn de desenvolupament local}
+on s'ha realitzat la codificacio, depuracio i validació funcional
+previa, i un \emph{entorn de producció} on s'opera el servei real
+desplegat. Aquesta separacio, habitual en projectes amb component
+\emph{cloud}, persegueix dos objectius: garantir que el codi en
+producció no depen de configuracións accidentals de la maquina del
+desenvolupador, i permetre iteracions rapides en local sense
+incorrer en costos d'inferència durant fases exploratories del
+treball. A continuacio es detallen ambdos entorns, aixi com
+l'inventari de llibreries complementaries que sustenten el
+sistema.
+
+\subsection{Configuració de maquinari i programari}\label{subsec:hw-sw}
+
+\subsubsection*{Entorn de desenvolupament local}
+
+Tot el cicle de codificacio i depuracio s'ha realitzat en un únic
+equip amb les caracteristiques resumides al
+quadre~\ref{tab:hw-desenvolupament}. La tria d'un entorn modest es
+deliberada: en una arquitectura on els models d'inferència
+s'executen en plataforma cloud i no localment, les exigencies de
+maquinari del lloc de treball es reduixen a les habituals
+d'un projecte web amb contenidors, sense necessitat de GPU ni de
+grans quantitats de memòria. Aquesta caracteristica del paradigma
+\emph{Model-as-a-Service} es, per si mateixa, una conseqüència
+arquitectònica rellevant que es discuteix al
+capítol~\ref{cap:conclusiones}.
+
+\begin{table}[h]
+  \centering
+  \caption{Maquinari i programari de l'entorn de desenvolupament local.}
+  \label{tab:hw-desenvolupament}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Component} & \textbf{Especificació} \\
+    \midrule
+    Sistema operatiu       & [CONFIRMAR: Windows 11 / macOS / Ubuntu] \\
+    Processador            & [CONFIRMAR: model i nombre de nuclis] \\
+    Memòria RAM            & [CONFIRMAR: GB] \\
+    Emmagatzematge         & [CONFIRMAR: SSD GB] \\
+    Interpret de Python    & Python 3.10 (entorn virtual \codeinline{venv}) \\
+    Contenidors            & Docker Desktop \\
+    CLI \emph{cloud}       & Google Cloud SDK (\codeinline{gcloud}) \\
+    Editor                 & [CONFIRMAR: VS Code / PyCharm / altre] \\
+    Control de versions    & Git \\
+    Autenticacio local     & \codeinline{gcloud auth application-default login} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+La cadena d'arrencada local segueix el patro habitual de FastAPI
+amb Uvicorn en mode recarrega automàtica:
+
+\begin{lstlisting}[style=bash, caption={Arrencada del servidor de desenvolupament.}, label=lst:run-local]
+python -m venv venv
+source venv/bin/activate            # Linux/macOS
+pip install -r requirements.txt
+gcloud auth application-default login
+uvicorn app.main:app --reload
+\end{lstlisting}
+
+El servidor de desenvolupament queda accessible a
+\codeinline{http://127.0.0.1:8000}. Les peticions reals als
+models de Vertex AI viatgen contra els \emph{endpoints} de
+producció de Google, autenticades amb les credencials d'aplicació
+configurades per \codeinline{gcloud}; no s'utilitza cap simulador
+local de Gemini ni d'Imagen, opció que s'ha valorat pero
+descartada per mancanca de paritat funcional amb la plataforma
+real.
+
+\subsubsection*{Entorn de producció}
+
+L'entorn de producció es integrament gestionat per Google Cloud
+Platform. El servei s'empaqueta com una imatge Docker basada en
+\codeinline{python:3.10-slim} i es desplega sobre Google Cloud
+Run~\cite{cloudrun_docs}, una plataforma d'execució de
+contenidors sense servidor gestionat (\emph{serverless
+containers}) que abstrau la capa d'infraestructura. Les
+caracteristiques operatives rellevants es recullen al
+quadre~\ref{tab:producció}.
+
+\begin{table}[h]
+  \centering
+  \caption{Caracteristiques de l'entorn de producció.}
+  \label{tab:producció}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Parametre} & \textbf{Valor} \\
+    \midrule
+    Plataforma                     & Google Cloud Run \\
+    Regio                          & \codeinline{us-central1} (Iowa, EUA) \\
+    Imatge base                    & \codeinline{python:3.10-slim} \\
+    Servidor ASGI                  & Uvicorn, \codeinline{--workers 1} \\
+    Port d'exposicio               & 8080 (variable \codeinline{\$PORT}) \\
+    \emph{Ingress}                 & Tot el transit (HTTPS gestionat per la plataforma) \\
+    Escalat                        & Automàtic, \emph{scale-to-zero} \\
+    Gestio de secrets              & Google Secret Manager~\cite{secretmanager_docs} \\
+    Acceleracio de xarxa interna   & Google Private Access cap a Vertex AI \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+La regio \codeinline{us-central1} s'ha escollit deliberadament i
+no per defecte. Els models fundacionals que utilitza el servei
+---Gemini 2.5 Flash i Imagen 3--- estan disponibles a aquesta
+regio amb latència minima, i els \emph{payloads} d'imatge generats
+pel model de difusio poden arribar als pocs megabytes, la qual
+cosa faria sensible qualsevol salt geografic addicional. La regio
+mes propera disponible a Europa per a aquests models presentava,
+al moment del disseny, una latència de retorn substancialment
+superior i, en algunes finestres, indisponibilitat temporal de la
+darrera versió del model d'imatge.
+
+La configuració d'Uvicorn amb un únic \emph{worker}
+(\codeinline{--workers 1}) mereix una justificació explícita. En
+una arquitectura tradicional, s'optimitzaria la concurrència
+augmentant el nombre de \emph{workers} per instancia; en
+contrapartida, en una plataforma \emph{serverless} amb escalat
+horitzontal automàtic, la concurrència es resol multiplicant
+instancies del contenidor, no afegint processos dins de cada
+contenidor. Mantenir un únic \emph{worker} per instancia
+simplifica el model mental d'observabilitat (cada instancia es un
+únic proces Python amb el seu propi \emph{event loop} d'asyncio) i
+deixa la responsabilitat d'escalat a Cloud Run, que te
+visibilitat agregada del transit. La concurrència interna del
+servei queda garantida per la naturalesa asíncrona dels
+\emph{endpoints} de FastAPI (\codeinline{async def}), idònia per
+a carregues \emph{I/O-bound} com son les crides a Vertex AI.
+
+Pel que fa a la gestio de credencials, s'evita explícitament
+empaquetar el fitxer \codeinline{.env} dins de la imatge del
+contenidor. Les variables sensibles (identificador del projecte
+GCP, regio, identificadors dels magatzems documentals) es declaren
+com a secrets a Google Secret Manager i es munten en el contenidor
+com a variables d'entorn en el moment del desplegament. El servei
+les consumeix amb \codeinline{os.getenv()}, sense diferenciar
+sintacticament entre el funcionament local (lectura del
+\codeinline{.env}) i el de producció (lectura de Secret Manager),
+gracies a la indireccio que aporta la llibreria
+\codeinline{python-dotenv}.
+
+La comanda canònica de desplegament queda recollida al
+listing~\ref{lst:deploy}; la seua execució provoca la construcció
+de la imatge, la pujada al registre d'artefactes de Google i el
+canvi atomic de la revisio activa al servei.
+
+\begin{lstlisting}[style=bash, caption={Comanda de desplegament a Cloud Run.}, label=lst:deploy]
+gcloud run deploy unibot-medicarama \
+       --source . \
+       --region us-central1
+\end{lstlisting}
+
+\subsection{Llibreries complementaries}\label{subsec:llibreries}
+
+El projecte te un nombre acotat de dependencies directes,
+escollides amb el criteri de \emph{cada llibreria ha de tindre
+una justificació arquitectònica explícita}. Aquesta disciplina es
+especialment rellevant en entorns \emph{cloud}: cada paquet
+addicional incrementa el temps de construcció de la imatge, el
+seu pes i la superfície d'atac per vulnerabilitats. Les
+dependencies del \emph{backend} declarades al fitxer
+\codeinline{requirements.txt} es resumeixen al
+quadre~\ref{tab:dependencies}.
+
+\begin{table}[h]
+  \centering
+  \caption{Matriu de dependencies del \emph{backend} amb justificació tècnica.}
+  \label{tab:dependencies}
+  \begin{tabular}{@{}llp{7.5cm}@{}}
+    \toprule
+    \textbf{Llibreria} & \textbf{Versió} & \textbf{Justificació} \\
+    \midrule
+    \codeinline{fastapi} & $\geq$0.100 &
+    \emph{Framework} ASGI per al \emph{backend}~\cite{fastapi_docs}:
+    enrutament asíncron, inferència de tipus via Pydantic i
+    generació automàtica de documentació OpenAPI. \\
+
+    \codeinline{uvicorn[standard]} & $\geq$0.20 &
+    Servidor ASGI de producció~\cite{uvicorn_docs}. La variant
+    \codeinline{[standard]} incorpora extensions C que milloren el
+    rendiment del bucle d'esdeveniments. \\
+
+    \codeinline{python-multipart} & $\geq$0.0.6 &
+    Dependencia de FastAPI per a deserialitzar peticions
+    \codeinline{multipart/form-data}, indispensable en
+    l'\emph{endpoint} de xat que rep simultaniament text i arxius. \\
+
+    \codeinline{google-cloud-aiplatform} & $\geq$1.38 &
+    SDK oficial de Vertex AI. Exposa les classes
+    \codeinline{GenerativeModel}, \codeinline{ImageGenerationModel}
+    i el mecanisme de \emph{grounding} via
+    \codeinline{Tool.from\_retrieval}. \\
+
+    \codeinline{pillow} & $\geq$10.2 &
+    Tractament dels \emph{payloads} d'imatge retornats per Imagen 3.
+    El SDK proporciona els bytes en format intern; Pillow els
+    transcodifica a PNG/JPEG abans de la codificacio Base64 que
+    consumeix el \emph{frontend}. \\
+
+    \codeinline{jinja2} & $\geq$3.1 &
+    Motor de plantilles. Tot i que la interficie es una SPA
+    estàtica, FastAPI requereix aquesta dependencia internament. \\
+
+    \codeinline{pydantic} & $\geq$2.0 &
+    Validació de models de dades en l'entrada i sortida dels
+    \emph{endpoints}. La versió 2 incorpora un nucli reescrit en
+    Rust amb millores notables de rendiment respecte a la 1.x. \\
+
+    \codeinline{python-dotenv} & $\geq$1.0 &
+    Carrega del fitxer \codeinline{.env} en entorn local. En
+    producció, les mateixes variables provenen de Secret Manager. \\
+
+    \codeinline{reportlab} & $\geq$4.0 &
+    Generació de documents PDF des de Python pur. S'utilitza per
+    a produir resums descarregables a partir de les converses,
+    sense dependre de cap binari extern al contenidor. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A banda d'aquestes dependencies del \emph{backend}, l'experiència
+de la interficie d'usuari es recolza en dues llibreries del
+\emph{frontend} carregades directament des de CDN, sense proces de
+construcció (\emph{build}):
+
+\begin{itemize}[leftmargin=*, itemsep=0.3em]
+  \item \textbf{marked.js} --- conversio del Markdown emes pel
+        model de llenguatge a HTML renderitzable dins del fil de
+        xat.
+  \item \textbf{KaTeX} --- renderitzat d'expressions matemàtiques
+        i formules quantitatives (dosi-ponderacio, calculs
+        farmacologics) emeses pel model en sintaxi \LaTeX.
+\end{itemize}
+
+L'absencia de \emph{frameworks} pesats al \emph{frontend} (React,
+Vue, Angular) es una decisió conscient discutida a la
+secció~\ref{sec:eines-models}: l'aplicació consta d'una única
+vista amb un únic estat de conversa, i la manipulacio directa del
+DOM mitjançant JavaScript pla resulta mes senzilla, mes lleugera
+en bytes transferits i menys dependent de canvis en
+\emph{ecosistemes} de tercers.
+
+% MEJORA: afegir un fitxer pyproject.toml o un lockfile (uv.lock,
+% poetry.lock o pip-tools) per a fixar versions exactes i
+% garantir reproducibilitat bit a bit. Actualment requirements.txt
+% nomes fixa versions minimes, la qual cosa permet derives no
+% reproduibles entre construccions.
+
+% MEJORA: incorporar analisi de vulnerabilitats (pip-audit, Snyk
+% o Trivy) al pipeline de desplegament per a detectar CVE en les
+% dependencies abans de cada release a Cloud Run.
+
+\section{Eines i models}\label{sec:eines-models}
+
+Aquesta secció descriu, una a una, les peces tecnologiques que
+componen \nombreapp{}, explicant per a cadascuna que aporta al
+sistema, per que s'ha triat enfront d'alternatives raonables i
+quina configuració concreta s'ha aplicat. L'ordre d'exposicio
+segueix el cami d'una petició d'usuari a traves de
+l'arquitectura: de l'estructura general (apartat~\ref{subsec:arquitectura})
+a la plataforma d'execució (apartat~\ref{subsec:cloudrun}),
+passant pel servei aplicatiu (apartats~\ref{subsec:fastapi}
+i~\ref{subsec:frontend}), els models fundacionals d'inferència
+(apartats~\ref{subsec:gemini} i~\ref{subsec:imagen}) i la
+comparativa amb \emph{benchmarks} estàndar
+(apartat~\ref{subsec:benchmarks}).
+
+\subsection{Visió general de l'arquitectura}\label{subsec:arquitectura}
+
+\nombreapp{} adopta una arquitectura de \emph{client-servidor
+monolitica}, amb el codi del \emph{backend} empaquetat en un únic
+contenidor i una interficie d'usuari de tipus
+\emph{Single Page Application} (SPA) servida estaticament des del
+mateix servei. Aquesta opció es deliberadament conservadora: tot
+i que el patro de microserveis podria justificar-se en un sistema
+de gran complexitat, el cas d'us actual no en requereix la
+sofisticacio. Mantenir-lo monolitic redueix la superfície
+d'errors operatius, evita la latència afegida de comunicacions
+inter-servei i, sobretot, simplifica el desplegament continu, que
+es resol amb una única revisio de Cloud Run.
+
+\begin{decision}[title=DD-04: Arquitectura client-servidor monolitica]
+S'opta per un servei únic en lloc d'una descomposició en
+microserveis. La descomposició aportaria valor en escenaris amb
+equips desenvolupadors paral·lels, dominis funcionals
+heterogenis o requisits d'escalat independents per component,
+condicions que no es donen en aquest projecte. El cost
+addicional d'orquestracio (xarxa interna, descoberta de serveis,
+coherencia de versions) no compensa, en aquesta fase, els seus
+beneficis teorics. Si en una evolucio posterior emergeixen
+moduls amb patrons d'us molt diferents ---p. ex., un pipeline
+asíncron d'ingestio documental--- la decisió es podria
+reconsiderar.
+\end{decision}
+
+La figura~\ref{fig:arquitectura-general} resumeix el flux d'una
+petició tipica. El navegador de l'alumnat envia un únic
+\codeinline{POST /chat} multipart al servei FastAPI; el servei
+distingeix si la petició es textual o de generació d'imatges
+mitjançant un prefix de comando, i delega la inferència be al
+model Gemini~2.5~Flash (amb \emph{grounding} sobre Vertex AI
+Search) be al model Imagen~3. La resposta es retorna en un únic
+JSON que el \emph{frontend} renderitza condicionalment.
+
+\begin{figure}[h]
+  \centering
+  \fbox{\parbox{0.9\textwidth}{\centering\textit{Diagrama
+  d'arquitectura general (TikZ pendent de finalitzar).}}}
+  \caption{Arquitectura general de \nombreapp{} i flux de dades
+  d'una petició.}
+  \label{fig:arquitectura-general}
+\end{figure}
+
+% MEJORA: completar el diagrama TikZ amb tots els components
+% (client, Cloud Run, FastAPI, Vertex AI Search, Gemini Flash,
+% Imagen 3, Secret Manager) i els fluxos numerats d'una petició.
+% Reemplacar el placeholder \fbox{...}.
+
+\subsection{Plataforma d'execució: Google Cloud Run}\label{subsec:cloudrun}
+
+Google Cloud Run~\cite{cloudrun_docs} es una plataforma
+d'execució de contenidors \emph{serverless} oferta com a part de
+Google Cloud Platform. Rep una imatge Docker conforme a una
+especificació minima ---un proces que escolte al port indicat per
+la variable d'entorn \codeinline{\$PORT}--- i en gestiona
+integrament el desplegament, l'escalat horitzontal, la terminació
+TLS i l'observabilitat de baix nivell. El desenvolupador no
+provisiona ni mante servidors fisics ni virtuals: la unitat de
+desplegament es el contenidor i la unitat de facturacio es el
+mil·lisegon de CPU efectivament consumit.
+
+S'han considerat tres alternatives dins del cataleg de Google
+Cloud abans de fixar Cloud Run com a plataforma d'execució. El
+quadre~\ref{tab:cloudrun-vs} resumeix la comparació.
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{Alternatives d'execució avaluades a Google Cloud Platform.}
+  \label{tab:cloudrun-vs}
+  \begin{tabular}{@{}p{2.8cm}p{4.5cm}p{4.5cm}@{}}
+    \toprule
+    \textbf{Servei} & \textbf{Encaix amb el projecte} & \textbf{Motiu de descart o adopció} \\
+    \midrule
+    Cloud Functions       & Funcions sense estat amb arrencada rapida. &
+    Limitat per durada de petició i per la mida del paquet de
+    dependencies; el SDK de Vertex AI sobre Python amb les seues
+    transitives ja supera els limits comodes. \\
+
+    App Engine (Standard) & Aplicacións web tradicionals amb
+    escalat automàtic. & Runtime menys flexible per a integrar
+    versions de Python específiques i per a controlar la imatge
+    base; ja es una capa heretada respecte a Cloud Run. \\
+
+    Google Kubernetes Engine (GKE) & \emph{Cluster} Kubernetes
+    gestionat. & Sobredimensionat per a un únic servei
+    monolitic; cost minim no nul i complexitat operativa elevada
+    (xarxa, \emph{nodepools}, actualitzacions). \\
+
+    \textbf{Cloud Run}    & \textbf{Contenidors \emph{serverless}
+    amb escalat automàtic i \emph{scale-to-zero}.} &
+    \textbf{Adoptat:} contenidor Docker estàndar, escalat
+    automàtic fins a zero i facturacio proporcional a l'us
+    real. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Quatre caracteristiques de Cloud Run han pesat especialment en la
+decisió:
+
+\begin{itemize}[leftmargin=*, itemsep=0.3em]
+  \item \textbf{\emph{Scale-to-zero}.} En absencia de transit, el
+        servei es replega a zero instancies i deixa de facturar
+        temps de comput. Per a una eina educativa, on els pics
+        d'us es concentren en periodes lectius i s'esvaeixen
+        fora d'aquests, es el model de despesa mes raonable.
+  \item \textbf{HTTPS i certificats gestionats.} La capa de
+        transport segura s'estableix automàticament amb un
+        certificat administrat per Google, eliminant feina
+        d'administracio de PKI. Tot el transit cap a
+        l'\emph{endpoint} públic es HTTPS per defecte.
+  \item \textbf{Escalat horitzontal automàtic.} La plataforma
+        crea i destrueix instancies del contenidor segons la
+        concurrència mesurada, sense necessitat de configurar
+        politiques d'autoescalat manual. Aco permet mantindre
+        \codeinline{--workers 1} a Uvicorn dins de cada instancia
+        i delegar el paral·lelisme real a la creacio de noves
+        instancies, com s'ha justificat a la
+        secció~\ref{subsec:hw-sw}.
+  \item \textbf{Integració amb Secret Manager i amb la resta de
+        Google Cloud.} Les credencials necessàries per a invocar
+        Vertex AI viatgen per la xarxa interna de Google
+        mitjançant \emph{Google Private Access}, sense exposicio
+        a internet, i les variables sensibles es munten com a
+        variables d'entorn provinents de Secret Manager.
+\end{itemize}
+
+L'únic punt operatiu que mereix atenció especial es l'efecte
+\emph{cold start}: la primera petició a una instancia que estiga
+adormida ha d'esperar la inicialitzacio del contenidor
+(tipicament inferior al segon en aquesta imatge base
+\codeinline{python:3.10-slim}). Per a una eina conversacional, on
+l'usuari ja accepta latències de diversos segons en la generació
+textual, aquest sobrecost es acceptable. L'avaluació empirica del
+capítol quantifica aquesta penalitzacio.
+
+\subsection{Servei aplicatiu: FastAPI sobre Uvicorn}\label{subsec:fastapi}
+
+El \emph{backend} esta construit amb FastAPI~\cite{fastapi_docs},
+un \emph{framework} web modern per a Python que implementa
+l'especificació ASGI (\emph{Asynchronous Server Gateway
+Interface}). FastAPI cobreix tres necessitats funcionals i una de
+no funcional que han guiat la tria:
+
+\begin{itemize}[leftmargin=*, itemsep=0.3em]
+  \item \textbf{Asincronia nativa.} Les vies d'inferència del
+        sistema ---Gemini 2.5 Flash, Imagen 3, Vertex AI Search---
+        son crides d'entrada/eixida bloquejants amb latències que
+        van d'un segon a deu, segons el cas. En un servei
+        síncron, una sola petició lenta bloquejaria el proces
+        sencer; el bucle d'esdeveniments d'\codeinline{asyncio},
+        exposat per FastAPI mitjançant \codeinline{async def},
+        permet servir múltiples peticions concurrents sobre un
+        sol fil de sistema operatiu.
+  \item \textbf{Validació de tipus declarativa.} Els parametres
+        d'entrada i les respostes es declaren amb anotacions de
+        tipus de Python i models Pydantic; el \emph{framework}
+        valida els inputs i produeix automàticament la
+        documentació OpenAPI corresponent.
+  \item \textbf{Suport directe de \codeinline{multipart/form-data}.}
+        L'\emph{endpoint} \codeinline{/chat} ha d'acceptar
+        simultaniament un text (camp del formulari) i,
+        opcionalment, un fitxer adjunt (PDF clínic, imatge
+        diagnostica). FastAPI resol aquest patro amb les
+        utilitats \codeinline{Form(...)} i
+        \codeinline{UploadFile}, sense requerir muntar manualment
+        cap parser HTTP.
+  \item \textbf{Ecosistema de Python.} El SDK oficial de Vertex
+        AI s'ofereix per a Python, fet que limita la tria de
+        \emph{frameworks} a aquest ecosistema. Dins d'ell,
+        FastAPI s'imposa pels arguments anteriors.
+\end{itemize}
+
+S'han considerat dues alternatives: Flask, mes lleuger pero amb
+asincronia retroadaptada i no idiomatica, i Django,
+sobredimensionat per a un servei sense ORM, sense templating
+dinamic i sense panell d'administracio. Cap dels dos competeix
+amb FastAPI en el perfil d'aquest projecte. El
+listing~\ref{lst:chat-endpoint} mostra l'estructura real de
+l'\emph{endpoint} principal, simplificada per a destacar el flux:
+
+\begin{lstlisting}[style=python, caption={Estructura de l'\emph{endpoint} \texttt{/chat} (versió simplificada).}, label=lst:chat-endpoint]
+@app.post("/chat")
+async def chat_endpoint(
+    texto: str = Form(...),
+    archivo: Optional[UploadFile] = File(None)
+):
+    # 1. Enrutament condicional: text vs imatge
+    if texto.lower().startswith("/img"):
+        return await generar_imatge(texto)
+
+    # 2. Flux base: text amb grounding RAG
+    return await generar_text_amb_rag(texto, archivo)
+\end{lstlisting}
+
+El servei es executat per Uvicorn~\cite{uvicorn_docs}, un
+servidor ASGI escrit en Python amb extensions natives en C
+(\codeinline{uvicorn[standard]}). Tal com s'ha justificat a la
+secció~\ref{subsec:hw-sw}, s'executa amb \codeinline{--workers 1}
+dins de cada instancia del contenidor; el paral·lelisme real
+s'aconsegueix per multiplicacio d'instancies a Cloud Run.
+
+\subsection{Interficie d'usuari: SPA amb JavaScript pla}\label{subsec:frontend}
+
+La interficie d'usuari es una aplicació d'una sola pàgina
+(\emph{Single Page Application}, SPA) implementada amb HTML5,
+CSS3 i JavaScript pla (\emph{vanilla}), sense recorrer a
+\emph{frameworks} com React, Vue o Angular. L'única dependencia
+de tercers a l'execució del client son dues llibreries
+carregades des de CDN: \codeinline{marked.js} per a la conversio
+de Markdown a HTML, i \codeinline{KaTeX} per al renderitzat
+d'expressions matemàtiques en sintaxi \LaTeX.
+
+\begin{decision}[title=DD-06: SPA en JavaScript pla en lloc d'un \emph{framework} modern]
+S'opta per JavaScript pla per tres motius. \textbf{Primer},
+l'aplicació te un únic estat conversacional sense rutes ni vistes
+múltiples; no aprofita els punts forts d'un \emph{framework} de
+components. \textbf{Segon}, el renderitzat hibrid d'una resposta
+---que pot ser una imatge en Base64 o text en Markdown amb
+formules matemàtiques--- es resol de forma mes directa
+manipulant el DOM amb \codeinline{innerHTML} i les utilitats de
+\codeinline{marked} i \codeinline{KaTeX} que no integrant
+aquestes operacions en un arbre de components. \textbf{Tercer},
+l'absencia d'un proces de \emph{build} elimina una capa d'eines
+(transpiladors, empaquetadors, gestors de moduls) i reduix el pes
+de la SPA a unes desenes de kilobytes, accelerant la carrega
+inicial.
+\end{decision}
+
+Aquesta opció implica acceptar dues contrapartides: una capacitat
+mes limitada per a escalar la complexitat de la interficie (la
+qual, de moment, no es preveu) i una necessitat de disciplina en
+la gestio manual del DOM per evitar fugues de memòria a sessions
+llargues. Tots dos riscos son assumibles per a l'abast actual.
+
+El renderitzat de respostes implementa un patro \emph{condicional}
+critic per al funcionament correcte del sistema: si la resposta
+JSON conte el camp \codeinline{imagen\_base64}, s'injecta com a
+HTML \codeinline{<img>}; en cas contrari, el text s'interpreta
+amb \codeinline{marked.parse()} i, posteriorment, KaTeX rebusca i
+renderitza les expressions matemàtiques. Aquesta lògica
+condicional preven un \emph{bug} concret detectat en fases
+anteriors del projecte, descrit a la secció~\ref{sec:resultats}.
+
+\subsection{Model de llenguatge: Gemini 2.5 Flash}\label{subsec:gemini}
+
+El model fundacional que sustenta la part conversacional de
+\nombreapp{} es \textbf{Gemini~2.5~Flash}, identificat per la
+cadena exacta \codeinline{gemini-2.5-flash} a l'API de Vertex
+AI~\cite{geminireport2024,vertexai_search}. Va ser publicat per
+Google DeepMind a maig de 2025 i, en el moment del
+desenvolupament del present TFG, es el model de pes lleuger
+(\emph{cost-efficient}) recomanat per Google per a aplicacions
+amb requisits de capacitat amplia i pressupost acotat.
+
+Les seues caracteristiques tècniques rellevants per al projecte
+es resumeixen al quadre~\ref{tab:gemini-flash}.
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{Caracteristiques de Gemini 2.5 Flash rellevants per a \nombreapp{}.}
+  \label{tab:gemini-flash}
+  \begin{tabular}{@{}p{4.5cm}p{8cm}@{}}
+    \toprule
+    \textbf{Caracteristica} & \textbf{Valor / descripcio} \\
+    \midrule
+    Identificador a Vertex AI       & \codeinline{gemini-2.5-flash} \\
+    Família                         & Multimodal (text, imatge, video, audio com a entrada) \\
+    Finestra de context             & 1\,048\,576 tokens (1\,M) \\
+    Eixida maxima                   & 65\,536 tokens \\
+    Coneixement (\emph{cutoff})     & Gener de 2025 \\
+    Capacitats de raonament         & Mode hibrid (resposta directa i raonament en cadena segons parametre) \\
+    Suport de \emph{grounding}      & Natiu via \codeinline{Tool.from\_retrieval()} \\
+    Preu (input/output)             & 0{,}30 / 2{,}50 USD per milio de tokens (referència Google, 2025) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsubsection*{\emph{Grounding} amb Vertex AI Search}
+
+El servei activa el patro RAG mitjançant
+\codeinline{Tool.from\_retrieval()}, una primitiva que enllaca el
+model amb un magatzem de Vertex AI Search com a font de
+\emph{grounding} natiu. Quan el model genera una resposta, la
+plataforma recupera fragments del corpus indexat, els injecta
+implicitament al \emph{context} de la generació i retorna, a
+traves de l'objecte \codeinline{grounding\_metadata} de la
+resposta, les referències (titol, URI, número de pàgina) que han
+sustentat cada afirmacio. El \emph{backend} parseja aquestes
+metadades i les exposa al \emph{frontend} com a citacions
+clicables.
+
+Al projecte s'instancien \emph{dos} d'aquestes eines, una per a
+cadascun dels magatzems documentals descrits a la decisió DD-03:
+una per al temari sanitari i una altra per a la documentació de
+TFG. El model decideix dinamicament quina invocar a cada
+consulta, guiat per la instruccio de sistema. El
+listing~\ref{lst:grounding-tools} il·lustra aquesta configuració.
+
+\begin{lstlisting}[style=python, caption={Configuració del model amb \emph{grounding} dual.}, label=lst:grounding-tools]
+herramienta_temario = Tool.from_retrieval(
+    retrieval=grounding.Retrieval(
+        source=grounding.VertexAISearch(
+            datastore=DATA_STORE_ID,
+            project=PROJECT_ID, location="global",
+        )
+    )
+)
+
+herramienta_tfg = Tool.from_retrieval(
+    retrieval=grounding.Retrieval(
+        source=grounding.VertexAISearch(
+            datastore=DATA_STORE_ID_TFG,
+            project=PROJECT_ID, location="global",
+        )
+    )
+)
+
+model = GenerativeModel(
+    "gemini-2.5-flash",
+    tools=[herramienta_temario, herramienta_tfg],
+    system_instruction=system_instruction,
+    safety_settings=filtros_seguridad,
+    generation_config=configuración_tutor,
+)
+\end{lstlisting}
+
+\subsubsection*{Parametres de generació}
+
+La generació del model esta condicionada per uns parametres que
+modelen el caracter de les respostes. Els valors triats
+(quadre~\ref{tab:gen-config}) responen a un perfil tutorial: mes
+deterministes que creatius, pero sense arribar a la rigidesa que
+empobriria les explicacions.
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{Configuració de generació aplicada al model.}
+  \label{tab:gen-config}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Parametre} & \textbf{Valor} & \textbf{Justificació} \\
+    \midrule
+    \codeinline{temperature}        & 0{,}3        & Genera respostes consistents en consultes similars. \\
+    \codeinline{top\_p}             & 0{,}95       & Mostra del nucli ample, pero descartant la cua poc probable. \\
+    \codeinline{top\_k}             & 40           & Acota el conjunt candidat a cada pas. \\
+    \codeinline{max\_output\_tokens}& 2\,048       & Suficient per a respostes detallades sense excessos. \\
+    \codeinline{stop\_sequences}    & ["\textbackslash nUsuario:", "User:"] & Evita simulacio de torns d'usuari pel model. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+La temperatura de \(0{,}3\) es, possiblement, la decisió mes
+significativa. En aplicacions creatives es treballa al voltant de
+\(0{,}7\) o superior per a fomentar la varietat lexica; en
+aplicacions deterministes, com l'extraccio estructurada
+d'informacio, es baixa a \(0{,}0\). El valor \(0{,}3\) representa
+un compromis deliberat: aporta consistencia a les explicacions
+clíniques ---dues consultes equivalents produeixen respostes
+substancialment iguals--- sense fer-les llegir robòtiques.
+
+\subsubsection*{Filtres de seguretat}
+
+Vertex AI exposa quatre categories canòniques de continguts
+sensibles, i per a cadascuna es pot fixar un llindar de bloqueig.
+La configuració aplicada (quadre~\ref{tab:safety-config}) es mes
+restrictiva en continguts sexualment explícits, atesa el caracter
+educatiu del servei, i utilitza el llindar mitja per a les altres
+tres.
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{Filtres de seguretat aplicats al model.}
+  \label{tab:safety-config}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Categoria} & \textbf{Llindar de bloqueig} \\
+    \midrule
+    \codeinline{HARM\_CATEGORY\_HATE\_SPEECH}         & MEDIUM\_AND\_ABOVE \\
+    \codeinline{HARM\_CATEGORY\_DANGEROUS\_CONTENT}   & MEDIUM\_AND\_ABOVE \\
+    \codeinline{HARM\_CATEGORY\_SEXUALLY\_EXPLICIT}   & LOW\_AND\_ABOVE \\
+    \codeinline{HARM\_CATEGORY\_HARASSMENT}           & MEDIUM\_AND\_ABOVE \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Conve subratllar una limitació coneguda d'aquesta capa de
+filtratge: opera sobre el contingut generat, no sobre la veracitat
+ni l'adequacio clínica de les afirmacions. Per a aquesta ultima
+dimensio, la garantia recau sobre el \emph{grounding} documental
+i sobre la instruccio de sistema, no sobre els filtres.
+
+\begin{decision}[title=DD-05: Gemini 2.5 \emph{Flash} en lloc de \emph{Pro}]
+Es tria la variant Flash en lloc de Pro per tres motius
+quantificables. \textbf{Cost}: Flash es aproximadament 4 vegades
+mes economic per token, tant d'entrada com d'eixida~\cite{geminireport2024}.
+\textbf{Latència}: Flash respon mes rapid en peticions
+equivalents, metrica essencial per a una eina interactiva.
+\textbf{Suficiencia}: els \emph{benchmarks} indiquen una
+diferència de capacitats moderada en raonament general (vegeu
+apartat~\ref{subsec:benchmarks}) i, en el cas d'us real del
+projecte, la qualitat queda determinada en major mesura pel
+\emph{grounding} documental que per la mida absoluta del model.
+La variant Pro queda registrada com a opció de \emph{fallback}
+si la fase d'avaluació detectara mancances qualitatives no
+atribuibles al \emph{grounding}.
+\end{decision}
+
+\subsection{Model de generació d'imatges: Imagen 3}\label{subsec:imagen}
+
+La generació d'esquemes visuals sota demanda l'efectua
+\textbf{Imagen~3}, model de difusio latent de Google DeepMind
+identificat a Vertex AI per \codeinline{imagen-3.0-generate-001}
+i descrit en detall al seu informe tècnic~\cite{imagen3report}.
+El model genera imatges a resolució base de \(1024\times1024\)
+pixels, opcionalment amb \emph{upsampling} fins a \(8\times\), i
+preserva una marca d'aigua digital invisible
+(\emph{SynthID})~\cite{imagen3report}.
+
+La invocacio al \emph{backend} es realitza a traves de la classe
+\codeinline{ImageGenerationModel} del SDK de Vertex AI, en una
+crida asíncrona que retorna un \emph{payload} binari. Aquest
+\emph{payload} es transcodifica amb Pillow al format final i es
+codifica en Base64 abans de retornar-lo al \emph{frontend} en el
+mateix JSON que la resposta textual, simplificant aixi el patro
+de transmissio.
+
+Es va valorar com a alternativa l'us d'una biblioteca d'esquemes
+medics preconfeccionats, opció descartada per dos motius. El
+primer, l'absencia de cobertura per a sol·licituds molt
+específiques (per exemple, un esquema centrat exclusivament en la
+insercio de tendons del manegot dels rotators); el segon, la
+perdua de l'efecte pedagogic de la generació sota demanda, que
+adapta la imatge a la formulació concreta del dubte. Es
+discuteixen al capítol~\ref{cap:conclusiones} les limitacions de
+fidelitat clínica de la generació actual i les implicacions
+d'aquesta restriccio en un context educatiu.
+
+\subsection{Comparativa amb \emph{benchmarks} estàndar}\label{subsec:benchmarks}
+
+La plantilla de l'ETSINF suggereix una comparativa quantitativa
+entre les eines emprades i els \emph{benchmarks} estàndar del
+domini. Aquesta subseccio presenta, en primer lloc, els resultats
+de Gemini 2.5 Flash en els \emph{benchmarks} canònics i, despres,
+els contextualitza enfront dels models comparables del mercat.
+Les xifres provenen de les fitxes de model oficials publicades
+pels respectius proveidors i de l'informe tècnic de la família
+Gemini~2.5~\cite{geminireport2024}.
+
+El quadre~\ref{tab:gemini-benchmarks} recull el rendiment de
+Gemini 2.5 Flash en els \emph{benchmarks} mes estables, i el
+posiciona enfront de la variant Pro (limit superior dins de la
+mateixa família) i de dos models lleugers competidors,
+GPT-4o~mini i la generació anterior Gemini~2.0~Flash, que
+serveixen com a referència contextual.
+
+\begin{table}[h]
+  \centering
+  \small
+  \caption{Resultats publicats en \emph{benchmarks} estàndar per a models
+  comparables. Xifres extretes de les fitxes oficials de cada
+  model i de l'informe tècnic de Gemini 2.5~\cite{geminireport2024}.}
+  \label{tab:gemini-benchmarks}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{\emph{Benchmark}} &
+    \textbf{Gem.\ 2.5 Flash} &
+    \textbf{Gem.\ 2.5 Pro} &
+    \textbf{GPT-4o mini} &
+    \textbf{Gem.\ 2.0 Flash-Lite} \\
+    \midrule
+    Global MMLU (Lite)     & 88{,}4 \% & 88{,}6 \% & ---       & 78{,}2 \% \\
+    GPQA Diamond           & 82{,}8 \% & 84{,}0 \% & ---       & ---       \\
+    MMMU (multimodal)      & 79{,}7 \% & ---       & ---       & 68{,}0 \% \\
+    AIME 2024 (matemàtic.) & 88{,}0 \% & 92{,}0 \% & ---       & ---       \\
+    FACTS Grounding        & 85{,}3 \% & ---       & ---       & 83{,}6 \% \\
+    MMLU (referència 2024) & ---       & ---       & 82{,}0 \% & ---       \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+S'imposen tres observacions sobre aquestes xifres, mutuament
+relacionades:
+
+\begin{enumerate}[leftmargin=*, itemsep=0.3em]
+  \item \textbf{Distancia moderada entre Flash i Pro.} En la
+        majoria de \emph{benchmarks}, Pro supera Flash per un
+        marge que es mou entre dos i quatre punts percentuals.
+        Es una distancia apreciable, pero lluny d'una diferència
+        d'ordre. En aplicacions on l'arquitectura aporta valor
+        (cas del present projecte amb \emph{grounding}
+        documental), la distancia real percebuda per l'usuari
+        es redueix encara mes, ja que el coneixement rellevant
+        no prove del pes del model sino del corpus indexat.
+  \item \textbf{Diferència substancial entre Flash i la
+        generació anterior (Gemini 2.0).} El salt entre la
+        generació 2.0 i la 2.5 en \emph{benchmarks} comparables
+        (Global MMLU Lite: +10 punts; MMMU: +11 punts) justifica
+        l'adopció de la versió 2.5 enfront de la 2.0, malgrat
+        un cost lleugerament superior.
+  \item \textbf{Saturacio de \emph{benchmarks} clàssics.} El
+        propi Global MMLU, en la seua variant Lite, esta
+        arribant a nivells de saturació al voltant del 88-90\,\%,
+        on diferències d'un punt deixen de ser informatives.
+        Per a una avaluació rigorosa del cas d'us específic
+        d'aquest projecte, doncs, no es suficient amb els
+        \emph{benchmarks} generals: cal completar-los amb una
+        bateria d'avaluació propia, dissenyada al
+        capítol~\ref{cap:experimentacion} (secció~\ref{sec:metriques}).
+\end{enumerate}
+
+Una nota important sobre la rellevancia clínica d'aquests
+\emph{benchmarks}. Cap d'ells mesura especificament capacitat de
+raonament biomedic o resposta a preguntes clíniques (existeix
+MedQA, pero no es pública de manera consistent per a tota la
+família de models comparats). En conseqüència, els resultats del
+quadre~\ref{tab:gemini-benchmarks} s'han d'entendre com a
+indicadors de la \emph{competencia general} del model, no com a
+proves directes d'idoneïtat per al domini sanitari. La idoneïtat
+real per al cas d'us queda subjecta a l'avaluació empirica del
+sistema complet (\nombreapp{} amb el seu corpus i la seua
+instruccio de sistema), no del model aillat.
+
+% MEJORA: incorporar a la bateria d'avaluació propia (secció
+% 3.5) un conjunt de preguntes clíniques inspirat en MedQA o
+% MedMCQA per a obtenir una metrica de competencia de domini
+% directament comparable amb la literatura, en lloc de dependre
+% unicament de benchmarks generals.
+
+% =====================================================================
+%  PENDENT DE REDACTAR: seccions 3.4 - 3.7
+% =====================================================================
+
+\section{Corpus}\label{sec:corpus}
+
+% SCAFFOLDING. Plantilla UPV: "aqui has de fer referència a les
+% dades que s'usen per entrenar/consultar/etc en la teua
+% ferramenta."
+%
+% En aquest TFG no hi ha entrenament; el corpus s'empra com a
+% font de context per al subsistema RAG.
+%
+% Contingut previst:
+%   - Magatzem principal (DATA_STORE_ID): cursos de Medicarama +
+%     articles oberts (PubMed, Cochrane, guies societats).
+%   - Magatzem complementari (DATA_STORE_ID_TFG): metodologia TFG.
+%   - Volum, format, proces d'ingestio (manual/automatitzat).
+
+\noindent\textit{[Pendent de redactar.]}
+
+\section{Metriques}\label{sec:metriques}
+
+% SCAFFOLDING. Metriques: latència p50/p95, groundedness,
+% precisio de citacio, cost unitari, valoracio qualitativa.
+
+\noindent\textit{[Pendent de redactar.]}
+
+\section{Entrenament i avaluació}\label{sec:entrenament-avaluació}
+
+% NOTA CRITICA: aquest TFG NO entrena models. Aquesta secció
+% reinterpreta "entrenament" com a disseny de prompts +
+% indexacio RAG.
+
+\begin{requisito}[title=Nota terminologica sobre aquesta secció]
+La plantilla de l'ETSINF preveu una secció d'entrenament dirigida
+a projectes on s'ajusten o creen models propis. Aquest TFG no
+entrena ni ajusta cap model: utilitza models preentrenats servits
+per Vertex AI. Per coherencia amb la plantilla, aquesta secció
+reinterpreta el concepte d'entrenament com els seus \emph{analegs
+funcionals} en una arquitectura basada en LLM preentrenats: el
+disseny de la instruccio de sistema, els filtres de seguretat,
+els parametres de generació i la curacio i indexacio del corpus
+sobre el qual opera el patro RAG.
+\end{requisito}
+
+\subsection{Entrenament}\label{subsec:entrenament}
+% SCAFFOLDING. Disseny de la system_instruction, prompts,
+% indexacio dels data stores.
+
+\noindent\textit{[Pendent de redactar.]}
+
+\subsection{Avaluació}\label{subsec:avaluació}
+% SCAFFOLDING. Metodologia d'avaluació aplicada.
+
+\noindent\textit{[Pendent de redactar.]}
+
+\subsection{Pesos preentrenats utilitzats}\label{subsec:pesos}
+% SCAFFOLDING. Documentar versions exactes: gemini-2.5-flash,
+% imagen-3.0-generate-001.
+
+\noindent\textit{[Pendent de redactar.]}
+
+\section{Resultats}\label{sec:resultats}
+
+% SCAFFOLDING.
+
+\subsection{Resultats funcionals}
+\noindent\textit{[Pendent de redactar.]}
+
+\subsection{Resultats de qualitat de resposta}
+\noindent\textit{[Pendent de redactar.]}
+
+\subsection{Resultats del RAG}
+\noindent\textit{[Pendent de redactar.]}
+
+\subsection{Resultats de rendiment}
+\noindent\textit{[Pendent de redactar.]}
+
+\subsection{Comparació amb resultats previs}\label{subsec:comp-previs}
+% Plantilla UPV: "si n'hi ha." En absencia de versió previa
+% propia, es contrasta amb benchmarks de la literatura.
+\noindent\textit{[Pendent de redactar.]}
+
+\subsection{Conclusións dels resultats experimentals}\label{subsec:conc-exp}
+\noindent\textit{[Pendent de redactar.]}
