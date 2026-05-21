@@ -1,0 +1,30 @@
+# LaTeX auxiliars
+*.aux
+*.log
+*.toc
+*.lof
+*.lot
+*.out
+*.bbl
+*.bcf
+*.blg
+*.run.xml
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# Carpetes auxiliars
+_minted-*/
+auto/
+
+# PDFs generats (opcional: si vols traquejar el PDF, comenta aquesta línia)
+main.pdf
+
+# VS Code (excepte el settings compartit del projecte)
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Sistema operatiu
+.DS_Store
+Thumbs.db
